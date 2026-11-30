@@ -163,6 +163,48 @@ function isOverdue(task) {
   return !task.completed && task.dueDate < today;
 }
 
+const DUE_REMINDER_KEY = "studyflow-due-reminder-v1";
+const DUE_REMINDER_DAYS = 1;
+
+function getDueReminderTasks() {
+  return state.tasks.filter((task) => {
+    if (task.completed) return false;
+    const daysLeft = Math.round(
+      (new Date(`${task.dueDate}T12:00:00`) - new Date(`${today}T12:00:00`)) / 86400000,
+    );
+    return daysLeft === DUE_REMINDER_DAYS;
+  }).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+function checkDueReminders() {
+  const tasks = getDueReminderTasks();
+  if (!tasks.length) return;
+
+  const reminderIds = tasks.map((task) => task.id).sort().join(",");
+  const reminderSignature = `${today}|${reminderIds}`;
+  if (localStorage.getItem(DUE_REMINDER_KEY) === reminderSignature) return;
+
+  const firstTask = tasks[0];
+  const deadlineText = "ngày mai";
+  const message = tasks.length === 1
+    ? `"${firstTask.title}" sẽ hết hạn ${deadlineText}.`
+    : `Có ${tasks.length} công việc sắp hết hạn. Công việc gần nhất: "${firstTask.title}" (${deadlineText}).`;
+
+  showToast(`Nhắc nhở: ${message}`);
+
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification("StudyFlow - Công việc sắp hết hạn", { body: message });
+  }
+
+  localStorage.setItem(DUE_REMINDER_KEY, reminderSignature);
+}
+
+async function requestReminderPermission() {
+  if ("Notification" in window && Notification.permission === "default") {
+    await Notification.requestPermission();
+  }
+}
+
 function getCounts() {
   const done = state.tasks.filter((task) => task.completed).length;
   const overdue = state.tasks.filter(isOverdue).length;
@@ -672,3 +714,5 @@ window.addEventListener("pagehide", stopTimer);
 
 if (PAGE_LABELS[location.hash.slice(1)]) currentPage = location.hash.slice(1);
 render();
+checkDueReminders();
+requestReminderPermission();
