@@ -34,3 +34,29 @@ tên hiển thị được lưu trên trình duyệt hiện tại. Pomodoro có 
 
 Tệp `streamlit_app.py` đóng gói HTML, CSS và JavaScript thành một ứng dụng
 Streamlit duy nhất; giao diện và chức năng được dùng chung với phiên bản tĩnh.
+
+## Đăng nhập Google an toàn
+
+Ứng dụng Streamlit yêu cầu đăng nhập bằng Google OIDC trước khi hiển thị nội
+dung. Đăng nhập thật cần một OAuth client do chủ sở hữu tạo:
+
+1. Trong Google Cloud Console, cấu hình OAuth consent screen cho ứng dụng
+   **External**. Nếu đang để chế độ Testing, thêm tài khoản Google sẽ đăng nhập
+   vào danh sách test users.
+2. Tạo OAuth Client ID loại **Web application**.
+3. Thêm URL gốc `https://studyflow-ylzkhxuubzwjxtcnmebzui.streamlit.app` vào
+   **Authorized JavaScript origins**.
+4. Thêm
+   `https://studyflow-ylzkhxuubzwjxtcnmebzui.streamlit.app/oauth2callback`
+   vào **Authorized redirect URIs**.
+5. Trong Streamlit Community Cloud, mở **App settings → Secrets** và thêm
+   các khóa trong `secrets.toml.example`, thay bằng Client ID, Client Secret
+   và một `cookie_secret` ngẫu nhiên do bạn tự tạo. Không commit các giá trị
+   thật vào GitHub.
+6. Khởi động lại ứng dụng. Người dùng chọn **Tiếp tục với Google**; nút
+   **Đăng xuất** kết thúc phiên StudyFlow.
+
+Ứng dụng đặt tên vùng lưu `localStorage` theo mã tài khoản đã băm để tách dữ
+liệu giữa các tài khoản trên cùng trình duyệt. Dữ liệu học tập vẫn lưu cục bộ
+trên trình duyệt, không đồng bộ giữa thiết bị và không nằm trong cơ sở dữ liệu
+phía máy chủ.

@@ -1,7 +1,9 @@
+import hashlib
 from pathlib import Path
 
 import streamlit as st
 import streamlit.components.v1 as components
+from streamlit.errors import StreamlitSecretNotFoundError
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -14,10 +16,20 @@ st.set_page_config(
 )
 
 
-def build_html() -> str:
+def build_html(user_namespace: str) -> str:
     html = (APP_DIR / "index.html").read_text(encoding="utf-8")
     css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
     javascript = (APP_DIR / "app.js").read_text(encoding="utf-8")
+    javascript = javascript.replace(
+        '"studyflow-data-v1"',
+        f'"studyflow-data-v1:{user_namespace}"',
+        1,
+    )
+    javascript = javascript.replace(
+        '"studyflow-due-reminder-v1"',
+        f'"studyflow-due-reminder-v1:{user_namespace}"',
+        1,
+    )
     html = html.replace(
         '<link rel="stylesheet" href="styles.css" />',
         f"<style>{css}</style>",
@@ -26,8 +38,191 @@ def build_html() -> str:
         '<script src="app.js" defer></script>',
         "",
     )
-    html = html.replace("</body>", f"<script>{javascript}</script>\n</body>")
+    migration_script = f"""
+    <script>
+      function migrateStudyFlowStorage(oldKey, newKey) {{
+        if (localStorage.getItem(newKey) !== null) return;
+        const oldValue = localStorage.getItem(oldKey);
+        if (oldValue === null) return;
+        localStorage.setItem(newKey, oldValue);
+        localStorage.removeItem(oldKey);
+      }}
+      migrateStudyFlowStorage(
+        "studyflow-data-v1",
+        "studyflow-data-v1:{user_namespace}"
+      );
+      migrateStudyFlowStorage(
+        "studyflow-due-reminder-v1",
+        "studyflow-due-reminder-v1:{user_namespace}"
+      );
+    </script>
+    """
+    html = html.replace(
+        "</body>",
+        f"{migration_script}<script>{javascript}</script>\n</body>",
+    )
     return html
 
 
-components.html(build_html(), height=1_200, scrolling=True)
+def auth_is_configured() -> bool:
+    try:
+        auth = st.secrets["auth"]
+    except (StreamlitSecretNotFoundError, KeyError):
+        return False
+
+    required_keys = (
+        "redirect_uri",
+        "cookie_secret",
+        "client_id",
+        "client_secret",
+        "server_metadata_url",
+    )
+    return all(str(auth.get(key, "")).strip() for key in required_keys)
+
+
+def render_login_page(configured: bool) -> None:
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background:
+                radial-gradient(ellipse at 12% 10%, #e8efff 0, transparent 34%),
+                radial-gradient(ellipse at 88% 90%, #eaf8f4 0, transparent 30%),
+                #f7f9fe;
+        }
+        [data-testid="stHeader"] { background: transparent; }
+        [data-testid="stMainBlockContainer"] {
+            display: flex;
+            min-height: 88vh;
+            flex-direction: column;
+            justify-content: center;
+            padding-top: 2rem;
+            padding-bottom: 3rem;
+        }
+        .login-card {
+            max-width: 430px;
+            padding: 38px 36px 29px;
+            margin: 0 auto;
+            border: 1px solid #e9edf5;
+            border-radius: 22px;
+            background: #ffffff;
+            box-shadow: 0 22px 65px #344c7914;
+            text-align: center;
+        }
+        .login-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 28px;
+            color: #293752;
+            font: 800 24px Manrope, sans-serif;
+            letter-spacing: -1px;
+        }
+        .login-mark {
+            display: grid;
+            width: 42px;
+            height: 42px;
+            place-items: center;
+            border-radius: 14px;
+            color: white;
+            background: linear-gradient(140deg, #7d9dff, #5f81ec);
+            box-shadow: 0 6px 14px #6586ef44;
+            font-size: 23px;
+        }
+        .login-accent { color: #6484ed; }
+        .login-card h1 {
+            margin: 0;
+            color: #293752;
+            font: 800 25px Manrope, sans-serif;
+            letter-spacing: -.8px;
+        }
+        .login-card p {
+            margin: 11px 0 0;
+            color: #8995a8;
+            font: 13px/1.7 "DM Sans", sans-serif;
+        }
+        .login-note {
+            margin-top: 19px;
+            color: #a0aabb;
+            font: 11px/1.6 "DM Sans", sans-serif;
+            text-align: center;
+        }
+        [data-testid="stButton"] > button {
+            min-height: 46px;
+            border: 0;
+            border-radius: 10px;
+            color: #fff;
+            background: #6385ed;
+            font-weight: 700;
+            box-shadow: 0 6px 16px #6385ed30;
+        }
+        [data-testid="stButton"] > button:hover {
+            border: 0;
+            color: #fff;
+            background: #5276e3;
+        }
+        @media (max-width: 560px) {
+            .login-card { padding: 30px 21px 24px; }
+            .login-card h1 { font-size: 22px; }
+        }
+        </style>
+        <section class="login-card">
+          <div class="login-brand">
+            <span class="login-mark">↗</span>
+            <span>Study<span class="login-accent">Flow</span></span>
+          </div>
+          <h1>Chào mừng bạn trở lại</h1>
+          <p>Đăng nhập an toàn để tiếp tục quản lý công việc và kế hoạch học tập của bạn.</p>
+        </section>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if configured:
+        left, center, right = st.columns([1, 2, 1])
+        with center:
+            st.button(
+                "Tiếp tục với Google",
+                key="studyflow-google-login",
+                type="primary",
+                use_container_width=True,
+                on_click=st.login,
+            )
+        st.markdown(
+            '<div class="login-note">Tài khoản được xác thực bởi Google. '
+            "Mật khẩu không được lưu trong StudyFlow.</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.error(
+            "Đăng nhập chưa được bật. Chủ sở hữu cần cấu hình Google OAuth "
+            "trong Streamlit Secrets trước khi sử dụng."
+        )
+        st.caption(
+            "Xem README.md để tạo OAuth client và thêm các khóa cấu hình. "
+            "Không gửi client secret qua chat hoặc lưu vào GitHub."
+        )
+
+
+if not auth_is_configured():
+    render_login_page(configured=False)
+    st.stop()
+
+if not st.user.is_logged_in:
+    render_login_page(configured=True)
+    st.stop()
+
+user_id = st.user.get("sub") or st.user.get("email")
+if not user_id:
+    st.error("Nhà cung cấp đăng nhập không trả về mã tài khoản hợp lệ.")
+    st.stop()
+
+user_namespace = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:20]
+user_email = st.user.get("email", "")
+account, sign_out = st.columns([8, 1])
+with account:
+    st.caption(f"Đã đăng nhập{f' với {user_email}' if user_email else ''}")
+with sign_out:
+    st.button("Đăng xuất", on_click=st.logout, use_container_width=True)
+
+components.html(build_html(user_namespace), height=1_200, scrolling=True)
