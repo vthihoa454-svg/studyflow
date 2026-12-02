@@ -1,4 +1,11 @@
 const STORAGE_KEY = "studyflow-data-v1";
+const DEFAULT_PROFILE_NAME = "Bạn";
+const AUTHENTICATED_PROFILE_NAME = typeof window.STUDYFLOW_AUTHENTICATED_NAME === "string"
+  ? window.STUDYFLOW_AUTHENTICATED_NAME.trim()
+  : "";
+const SAMPLE_COURSE_IDS = new Set(["math", "english", "physics", "history"]);
+const SAMPLE_TASK_IDS = new Set(["task-1", "task-2", "task-3", "task-4", "task-5", "task-6"]);
+const SAMPLE_EVENT_IDS = new Set(["event-1", "event-2", "event-3", "event-4", "event-5", "event-6"]);
 const PAGE_LABELS = {
   dashboard: "Tổng quan",
   tasks: "Công việc",
@@ -34,36 +41,12 @@ function shiftDate(value, days) {
   return dateKey(date);
 }
 
-function daysFromToday(days) {
-  return shiftDate(today, days);
-}
-
 function makeSeedData() {
-  const courses = [
-    { id: "math", name: "Toán cao cấp", teacher: "Cô Nguyễn Thu Hà", color: "blue" },
-    { id: "english", name: "Tiếng Anh", teacher: "Thầy David Nguyen", color: "violet" },
-    { id: "physics", name: "Vật lý đại cương", teacher: "Thầy Trần Minh Đức", color: "mint" },
-    { id: "history", name: "Lịch sử Đảng", teacher: "Cô Lê Mai Phương", color: "peach" },
-  ];
   return {
-    profile: { name: "Minh Anh" },
-    courses,
-    tasks: [
-      { id: "task-1", title: "Ôn tập chương 3: Tích phân", courseId: "math", description: "Ôn lại công thức và làm bài tập cuối chương.", startDate: daysFromToday(-2), dueDate: daysFromToday(1), priority: "high", completed: false, createdAt: daysFromToday(-3) },
-      { id: "task-2", title: "Hoàn thành bài luận tiếng Anh", courseId: "english", description: "Viết bài luận 500 từ về chủ đề môi trường.", startDate: daysFromToday(-1), dueDate: daysFromToday(2), priority: "medium", completed: false, createdAt: daysFromToday(-2) },
-      { id: "task-3", title: "Bài tập về nhà tuần 6", courseId: "physics", description: "Giải câu 1 đến câu 8 trong giáo trình.", startDate: daysFromToday(0), dueDate: daysFromToday(4), priority: "high", completed: false, createdAt: today },
-      { id: "task-4", title: "Đọc tài liệu buổi 5", courseId: "history", description: "Đọc tài liệu và ghi chú nội dung chính.", startDate: daysFromToday(-3), dueDate: daysFromToday(-1), priority: "low", completed: false, createdAt: daysFromToday(-4) },
-      { id: "task-5", title: "Quiz từ vựng Unit 4", courseId: "english", description: "Ôn 30 từ vựng và luyện phát âm.", startDate: daysFromToday(-5), dueDate: today, priority: "medium", completed: true, createdAt: daysFromToday(-5) },
-      { id: "task-6", title: "Bài tập giới hạn dãy số", courseId: "math", description: "Hoàn thành phiếu bài tập số 2.", startDate: daysFromToday(-6), dueDate: daysFromToday(-2), priority: "medium", completed: true, createdAt: daysFromToday(-7) },
-    ],
-    events: [
-      { id: "event-1", title: "Giải tích 1", courseId: "math", type: "class", date: daysFromToday(0), startTime: "08:00", endTime: "09:30" },
-      { id: "event-2", title: "Luyện nghe Unit 4", courseId: "english", type: "class", date: daysFromToday(0), startTime: "10:00", endTime: "11:30" },
-      { id: "event-3", title: "Nộp bài luận tiếng Anh", courseId: "english", type: "assignment", date: daysFromToday(2), startTime: "14:00", endTime: "15:00" },
-      { id: "event-4", title: "Kiểm tra giữa kỳ", courseId: "physics", type: "exam", date: daysFromToday(4), startTime: "09:00", endTime: "10:30" },
-      { id: "event-5", title: "Vật lý đại cương", courseId: "physics", type: "class", date: daysFromToday(1), startTime: "13:00", endTime: "14:30" },
-      { id: "event-6", title: "Thảo luận nhóm", courseId: "history", type: "class", date: daysFromToday(-1), startTime: "15:00", endTime: "16:30" },
-    ],
+    profile: { name: AUTHENTICATED_PROFILE_NAME || DEFAULT_PROFILE_NAME },
+    courses: [],
+    tasks: [],
+    events: [],
   };
 }
 
@@ -79,6 +62,32 @@ function loadData() {
     if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.courses) || !Array.isArray(parsed.events) || !parsed.profile) {
       throw new Error("Dữ liệu StudyFlow không đúng định dạng.");
     }
+    let dataChanged = false;
+    if (
+      AUTHENTICATED_PROFILE_NAME
+      && (!parsed.profile.name || parsed.profile.name === DEFAULT_PROFILE_NAME || parsed.profile.name === "Minh Anh")
+    ) {
+      parsed.profile.name = AUTHENTICATED_PROFILE_NAME;
+      dataChanged = true;
+    }
+    const courses = parsed.courses.filter((course) => !SAMPLE_COURSE_IDS.has(course.id));
+    const tasks = parsed.tasks.filter((task) => !SAMPLE_TASK_IDS.has(task.id));
+    const events = parsed.events.filter((item) => !SAMPLE_EVENT_IDS.has(item.id));
+    if (
+      courses.length !== parsed.courses.length
+      || tasks.length !== parsed.tasks.length
+      || events.length !== parsed.events.length
+    ) {
+      parsed.courses = courses;
+      parsed.tasks = tasks.map((task) => (
+        SAMPLE_COURSE_IDS.has(task.courseId) ? { ...task, courseId: "" } : task
+      ));
+      parsed.events = events.map((item) => (
+        SAMPLE_COURSE_IDS.has(item.courseId) ? { ...item, courseId: "" } : item
+      ));
+      dataChanged = true;
+    }
+    if (dataChanged) localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     return parsed;
   } catch (error) {
     localStorage.removeItem(STORAGE_KEY);

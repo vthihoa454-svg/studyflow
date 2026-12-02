@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 
 import streamlit as st
@@ -16,7 +17,7 @@ st.set_page_config(
 )
 
 
-def build_html(user_namespace: str) -> str:
+def build_html(user_namespace: str, display_name: str) -> str:
     html = (APP_DIR / "index.html").read_text(encoding="utf-8")
     css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
     javascript = (APP_DIR / "app.js").read_text(encoding="utf-8")
@@ -57,9 +58,14 @@ def build_html(user_namespace: str) -> str:
       );
     </script>
     """
+    display_name_json = json.dumps(display_name, ensure_ascii=True).replace("<", "\\u003c")
+    profile_script = (
+        "<script>window.STUDYFLOW_AUTHENTICATED_NAME = "
+        f"{display_name_json};</script>"
+    )
     html = html.replace(
         "</body>",
-        f"{migration_script}<script>{javascript}</script>\n</body>",
+        f"{migration_script}{profile_script}<script>{javascript}</script>\n</body>",
     )
     return html
 
@@ -218,11 +224,16 @@ if not user_id:
     st.stop()
 
 user_namespace = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:20]
-user_email = st.user.get("email", "")
+user_email = str(st.user.get("email") or "").strip()
+display_name = str(st.user.get("name") or "").strip()
+if not display_name:
+    display_name = str(st.user.get("given_name") or "").strip()
+if not display_name:
+    display_name = user_email.partition("@")[0] or "Bạn"
 account, sign_out = st.columns([8, 1])
 with account:
     st.caption(f"Đã đăng nhập{f' với {user_email}' if user_email else ''}")
 with sign_out:
     st.button("Đăng xuất", on_click=st.logout, use_container_width=True)
 
-components.html(build_html(user_namespace), height=1_200, scrolling=True)
+components.html(build_html(user_namespace, display_name), height=1_200, scrolling=True)
