@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 
 import streamlit as st
-import streamlit.components.v1 as components
 from streamlit.errors import StreamlitSecretNotFoundError
 
 
@@ -252,8 +251,7 @@ with account:
 with sign_out:
     st.button("Đăng xuất", on_click=st.logout, use_container_width=True)
 
-components.html(
+st.html(
     build_html(user_namespace, display_name, user_email, str(st.secrets["auth"]["client_id"])),
-    height=1_200,
-    scrolling=True,
+    unsafe_allow_javascript=True,
 )
