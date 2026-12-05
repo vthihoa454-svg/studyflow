@@ -48,6 +48,7 @@ function makeSeedData() {
     courses: [],
     tasks: [],
     events: [],
+    calendarSync: { connected: false, lastSyncedAt: "" },
   };
 }
 
@@ -100,6 +101,7 @@ function loadData() {
 }
 
 let state = loadData();
+if (!state.calendarSync) state.calendarSync = { connected: false, lastSyncedAt: "" };
 let currentPage = "dashboard";
 let taskFilter = "all";
 let taskQuery = "";
@@ -110,6 +112,10 @@ let timerMode = "study";
 let timerRemaining = 25 * 60;
 let timerInterval = null;
 let focusTaskTitle = "";
+let googleCalendarAccessToken = "";
+let googleCalendarSyncQueue = Promise.resolve();
+let googleCalendarStatusError = "";
+let googleCalendarStatusMessage = "";
 let toastTimeout;
 
 const pageContent = document.querySelector("#page-content");
@@ -119,11 +125,12 @@ const eventDialog = document.querySelector("#event-dialog");
 const pomodoroDialog = document.querySelector("#pomodoro-dialog");
 const profileDialog = document.querySelector("#profile-dialog");
 
-function saveState(nextState) {
+function saveState(nextState, syncCalendar = true) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
     state = nextState;
     updateNavigation();
+    if (syncCalendar && googleCalendarAccessToken) queueGoogleCalendarSync();
     return true;
   } catch (error) {
     showToast(`Không thể lưu dữ liệu: ${error.message}`, true);
@@ -420,6 +427,199 @@ function googleCalendarUrl(item) {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
+function googleCalendarItems() {
+  return [
+    ...state.tasks.map((task) => ({ ...task, kind: "task", syncId: `task:${task.id}` })),
+    ...state.events.map((event) => ({ ...event, kind: "event", syncId: `event:${event.id}` })),
+  ];
+}
+
+function googleCalendarEvent(item) {
+  const course = getCourse(item.courseId)?.name;
+  const isTask = item.kind === "task";
+  const event = {
+    summary: isTask
+      ? `${item.completed ? "✓ Đã hoàn thành: " : "Hạn nộp: "}${item.title}`
+      : item.title,
+    description: [
+      isTask ? item.description : EVENT_TYPES[item.type] || "Sự kiện",
+      course ? `Môn học: ${course}` : "",
+      isTask ? `Ưu tiên: ${PRIORITIES[item.priority] || "Trung bình"}` : "",
+      "Đồng bộ từ StudyFlow",
+    ].filter(Boolean).join("\n"),
+    reminders: {
+      useDefault: false,
+      overrides: [{ method: "popup", minutes: item.kind === "task" ? 1440 : 30 }],
+    },
+    extendedProperties: {
+      private: {
+        studyflowApp: "true",
+        studyflowOwner: window.STUDYFLOW_USER_NAMESPACE || "",
+        studyflowItemId: item.syncId,
+      },
+    },
+  };
+  if (isTask) {
+    event.start = { date: item.dueDate };
+    event.end = { date: shiftDate(item.dueDate, 1) };
+  } else {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    event.start = { dateTime: `${item.date}T${item.startTime}:00`, timeZone };
+    event.end = { dateTime: `${item.date}T${item.endTime}:00`, timeZone };
+  }
+  return event;
+}
+
+async function requestGoogleCalendarApi(path, options = {}) {
+  const response = await fetch(`https://www.googleapis.com/calendar/v3${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${googleCalendarAccessToken}`,
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+  if (response.status === 401) {
+    googleCalendarAccessToken = "";
+    saveState({ ...state, calendarSync: { ...state.calendarSync, connected: false } }, false);
+    throw new Error("Phiên Google Calendar đã hết hạn. Hãy kết nối lại để tiếp tục đồng bộ.");
+  }
+  if (response.status === 204) return null;
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.error?.message || `Google Calendar trả về lỗi ${response.status}.`);
+  }
+  return result;
+}
+
+async function listStudyFlowCalendarEvents() {
+  const events = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({ maxResults: "2500" });
+    params.append("privateExtendedProperty", "studyflowApp=true");
+    params.append("privateExtendedProperty", `studyflowOwner=${window.STUDYFLOW_USER_NAMESPACE || ""}`);
+    if (pageToken) params.set("pageToken", pageToken);
+    const response = await requestGoogleCalendarApi(`/calendars/primary/events?${params}`);
+    events.push(...(response.items || []));
+    pageToken = response.nextPageToken || "";
+  } while (pageToken);
+  return events;
+}
+
+async function syncGoogleCalendar() {
+  if (!googleCalendarAccessToken) throw new Error("Hãy kết nối lại Google Calendar để đồng bộ.");
+  const managedEvents = await listStudyFlowCalendarEvents();
+  const currentItems = googleCalendarItems();
+  const currentIds = new Set(currentItems.map((item) => item.syncId));
+  const retainedGoogleIds = new Set();
+  let created = 0;
+  let updated = 0;
+  for (const item of currentItems) {
+    const existing = managedEvents.find(
+      (calendarEvent) => calendarEvent.extendedProperties?.private?.studyflowItemId === item.syncId
+        && !retainedGoogleIds.has(calendarEvent.id),
+    );
+    const payload = JSON.stringify(googleCalendarEvent(item));
+    const response = existing
+      ? await requestGoogleCalendarApi(`/calendars/primary/events/${encodeURIComponent(existing.id)}`, { method: "PATCH", body: payload })
+      : await requestGoogleCalendarApi("/calendars/primary/events", { method: "POST", body: payload });
+    retainedGoogleIds.add(response.id);
+    if (existing) updated += 1;
+    else created += 1;
+  }
+  let deleted = 0;
+  for (const calendarEvent of managedEvents) {
+    const itemId = calendarEvent.extendedProperties?.private?.studyflowItemId;
+    if (!currentIds.has(itemId) || !retainedGoogleIds.has(calendarEvent.id)) {
+      await requestGoogleCalendarApi(`/calendars/primary/events/${encodeURIComponent(calendarEvent.id)}`, { method: "DELETE" });
+      deleted += 1;
+    }
+  }
+  return { created, updated, deleted, total: currentItems.length };
+}
+
+function setGoogleCalendarStatus(message, isError = false) {
+  googleCalendarStatusMessage = message;
+  googleCalendarStatusError = isError ? message : "";
+  const status = document.querySelector("#calendar-sync-status");
+  if (status) {
+    status.textContent = message;
+    status.classList.toggle("error", isError);
+  }
+}
+
+function googleCalendarStatusText() {
+  if (googleCalendarStatusMessage) return googleCalendarStatusMessage;
+  if (state.calendarSync?.lastSyncedAt) {
+    const lastSync = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }).format(new Date(state.calendarSync.lastSyncedAt));
+    return `Đồng bộ gần nhất ${lastSync}. Kết nối lại để tiếp tục tự đồng bộ.`;
+  }
+  return "Chưa kết nối Google Calendar. Kết nối một lần để đồng bộ lịch và deadline.";
+}
+
+function queueGoogleCalendarSync(showSuccess = false) {
+  if (!googleCalendarAccessToken) return Promise.resolve(null);
+  googleCalendarSyncQueue = googleCalendarSyncQueue.catch(() => null).then(async () => {
+    if (!googleCalendarAccessToken) return null;
+    try {
+      const result = await syncGoogleCalendar();
+      const lastSyncedAt = new Date().toISOString();
+      const nextState = { ...state, calendarSync: { connected: true, lastSyncedAt } };
+      saveState(nextState, false);
+      setGoogleCalendarStatus(`Đã đồng bộ ${result.total} mục · ${new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }).format(new Date(lastSyncedAt))}.`);
+      if (currentPage === "calendar") render();
+      if (showSuccess) showToast(`Đã đồng bộ Google Calendar: ${result.created} mới, ${result.updated} cập nhật, ${result.deleted} đã xóa.`);
+      return result;
+    } catch (error) {
+      setGoogleCalendarStatus(error.message, true);
+      showToast(`Không thể đồng bộ Google Calendar: ${error.message}`, true);
+      return null;
+    }
+  });
+  return googleCalendarSyncQueue;
+}
+
+function connectGoogleCalendar() {
+  const clientId = window.STUDYFLOW_GOOGLE_CLIENT_ID;
+  const googleOAuth = window.google?.accounts?.oauth2;
+  if (!clientId || !googleOAuth) {
+    showToast("Google Calendar chưa được cấu hình hoặc thư viện Google chưa tải xong.", true);
+    return;
+  }
+  setGoogleCalendarStatus("Đang mở cửa sổ cấp quyền Google Calendar...");
+  const tokenClient = googleOAuth.initTokenClient({
+    client_id: clientId,
+    scope: "https://www.googleapis.com/auth/calendar.events",
+    include_granted_scopes: true,
+    login_hint: window.STUDYFLOW_AUTHENTICATED_EMAIL || "",
+    callback: async (response) => {
+      if (response.error || !response.access_token) {
+        const message = response.error_description || response.error || "Bạn chưa cấp quyền truy cập Calendar.";
+        saveState({ ...state, calendarSync: { ...state.calendarSync, connected: false } }, false);
+        setGoogleCalendarStatus(message, true);
+        showToast(`Không thể kết nối Google Calendar: ${message}`, true);
+        return;
+      }
+      googleCalendarAccessToken = response.access_token;
+      const nextState = { ...state, calendarSync: { ...state.calendarSync, connected: true } };
+      if (!saveState(nextState, false)) {
+        googleCalendarAccessToken = "";
+        return;
+      }
+      setGoogleCalendarStatus("Đang đồng bộ công việc và lịch học...");
+      await queueGoogleCalendarSync(true);
+    },
+    error_callback: (error) => {
+      const message = error.type === "popup_closed" ? "Cửa sổ cấp quyền đã được đóng." : "Không mở được cửa sổ Google để cấp quyền.";
+      setGoogleCalendarStatus(message, true);
+      showToast(message, true);
+    },
+  });
+  const prompt = state.calendarSync?.connected ? "" : "consent";
+  tokenClient.requestAccessToken({ prompt, login_hint: window.STUDYFLOW_AUTHENTICATED_EMAIL || "" });
+}
+
 function escapeICSText(value) {
   return String(value || "")
     .replace(/\\/g, "\\\\")
@@ -545,7 +745,9 @@ function renderCalendar() {
   else if (calendarView === "week") title = `Tuần ${formatDate(getMonday(dateKey(calendarDate)), { day: "numeric", month: "short" })}`;
   else title = `${MONTH_NAMES[calendarDate.getMonth()]} ${calendarDate.getFullYear()}`;
   const content = calendarView === "month" ? renderMonthCalendar() : calendarView === "week" ? renderWeekCalendar() : renderDayCalendar();
-  return `${pageHeading("Thời gian biểu", "Lịch học và hạn công việc được gom vào một nơi để bạn không bỏ lỡ deadline.", `<div class="calendar-heading-actions"><button class="button button-quiet" data-action="export-calendar">⇩ Xuất Google Calendar</button><button class="button button-primary" data-action="open-event">＋ Thêm lịch</button></div>`)}
+  const syncLabel = googleCalendarAccessToken ? "Đồng bộ ngay" : state.calendarSync?.connected ? "Kết nối lại" : "Kết nối Google";
+  return `${pageHeading("Thời gian biểu", "Lịch học và hạn công việc được gom vào một nơi để bạn không bỏ lỡ deadline.", `<div class="calendar-heading-actions"><button class="button button-quiet" data-action="connect-google-calendar">↻ ${syncLabel}</button><button class="button button-quiet" data-action="export-calendar">⇩ Xuất .ics</button><button class="button button-primary" data-action="open-event">＋ Thêm lịch</button></div>`)}
+    <div class="calendar-sync-notice ${googleCalendarStatusError ? "error" : ""}"><span id="calendar-sync-status">${escapeHTML(googleCalendarStatusText())}</span><small>Đồng bộ một chiều; tải lại trang cần kết nối lại. Nếu đã nhập .ics, hãy xóa sự kiện StudyFlow cũ trước lần đồng bộ đầu để tránh trùng.</small></div>
     <section class="panel calendar-panel"><div class="panel-heading"><div class="calendar-controls"><button class="icon-button" data-action="calendar-prev" aria-label="Trước">‹</button><button class="icon-button" data-action="calendar-today">•</button><button class="icon-button" data-action="calendar-next" aria-label="Tiếp">›</button><span class="calendar-month">${title}</span></div><div class="view-switch">${[["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]].map(([key, label]) => `<button class="${calendarView === key ? "active" : ""}" data-action="calendar-view" data-view="${key}">${label}</button>`).join("")}</div></div>${content}</section>
     <div class="toolbar"><span class="panel-heading"><span style="color:#526078;font-size:10px;font-weight:700">Chú thích</span></span><div class="chart-legend"><span><i class="legend-dot"></i>Lịch học</span><span><i class="legend-dot" style="background:#f0aa8c"></i>Kiểm tra</span><span><i class="legend-dot" style="background:#5fc3a2"></i>Bài tập</span></div></div>`;
 }
@@ -688,6 +890,7 @@ document.addEventListener("click", (event) => {
     const task = state.tasks.find((item) => item.id === id);
     if (task) openPomodoro(task);
   } else if (action === "export-calendar") exportCalendar();
+  else if (action === "connect-google-calendar") connectGoogleCalendar();
   else if (action === "close-dialog") actionElement.closest("dialog").close();
   else if (action === "toggle-task") toggleTask(id);
   else if (action === "edit-task") showTaskDialog(state.tasks.find((task) => task.id === id));

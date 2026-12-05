@@ -17,7 +17,12 @@ st.set_page_config(
 )
 
 
-def build_html(user_namespace: str, display_name: str) -> str:
+def build_html(
+    user_namespace: str,
+    display_name: str,
+    user_email: str,
+    google_client_id: str,
+) -> str:
     html = (APP_DIR / "index.html").read_text(encoding="utf-8")
     css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
     javascript = (APP_DIR / "app.js").read_text(encoding="utf-8")
@@ -59,13 +64,24 @@ def build_html(user_namespace: str, display_name: str) -> str:
     </script>
     """
     display_name_json = json.dumps(display_name, ensure_ascii=True).replace("<", "\\u003c")
+    user_email_json = json.dumps(user_email, ensure_ascii=True).replace("<", "\\u003c")
+    client_id_json = json.dumps(google_client_id, ensure_ascii=True).replace("<", "\\u003c")
+    namespace_json = json.dumps(user_namespace, ensure_ascii=True)
     profile_script = (
         "<script>window.STUDYFLOW_AUTHENTICATED_NAME = "
         f"{display_name_json};</script>"
     )
+    calendar_script = (
+        "<script>"
+        f"window.STUDYFLOW_AUTHENTICATED_EMAIL = {user_email_json};"
+        f"window.STUDYFLOW_GOOGLE_CLIENT_ID = {client_id_json};"
+        f"window.STUDYFLOW_USER_NAMESPACE = {namespace_json};"
+        "</script>"
+        '<script src="https://accounts.google.com/gsi/client" async></script>'
+    )
     html = html.replace(
         "</body>",
-        f"{migration_script}{profile_script}<script>{javascript}</script>\n</body>",
+        f"{migration_script}{profile_script}{calendar_script}<script>{javascript}</script>\n</body>",
     )
     return html
 
@@ -236,4 +252,8 @@ with account:
 with sign_out:
     st.button("Đăng xuất", on_click=st.logout, use_container_width=True)
 
-components.html(build_html(user_namespace, display_name), height=1_200, scrolling=True)
+components.html(
+    build_html(user_namespace, display_name, user_email, str(st.secrets["auth"]["client_id"])),
+    height=1_200,
+    scrolling=True,
+)

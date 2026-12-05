@@ -65,10 +65,38 @@ phía máy chủ.
 
 Hạn hoàn thành của mỗi công việc xuất hiện trên lịch ở chế độ ngày, tuần và
 tháng. Mở lịch ngày/tuần để thêm riêng từng công việc hoặc sự kiện vào Google
-Calendar. Nút **Xuất Google Calendar** tải tệp `.ics` chứa lịch học và deadline;
-trên máy tính, vào Google Calendar → **Cài đặt** → **Nhập và xuất** → **Chọn
-tệp từ máy tính** để nhập lịch. Đây là thao tác nhập một lần, không đồng bộ
-hai chiều khi dữ liệu StudyFlow thay đổi.
+Calendar. Nút **Xuất .ics** tải bản lịch để nhập thủ công; đây là thao tác một
+lần, không tự cập nhật.
+
+Để đồng bộ trực tiếp một chiều từ StudyFlow sang lịch chính Google Calendar:
+
+1. Trong Google Cloud Console, bật **Google Calendar API** cho cùng project
+   OAuth đang dùng để đăng nhập.
+2. Ở màn hình đồng ý OAuth, thêm scope
+   `https://www.googleapis.com/auth/calendar.events`. Nếu ứng dụng đang ở chế độ
+   Testing, thêm tài khoản sử dụng vào danh sách test users. Google có thể yêu
+   cầu xác minh ứng dụng trước khi mở quyền này cho công chúng.
+3. Trong **APIs & Services → Credentials**, mở OAuth Client ID kiểu Web
+   application và thêm origin triển khai
+   `https://studyflow-ylzkhxuubzwjxtcnmebzui.streamlit.app` vào **Authorized
+   JavaScript origins**. Giữ nguyên redirect URI đang dùng cho đăng nhập
+   Streamlit.
+4. Trong StudyFlow, vào **Thời gian biểu** → **Kết nối Google** và chấp thuận
+   quyền tạo, sửa, xóa các sự kiện do StudyFlow tạo trên lịch Google của bạn.
+   Chọn đúng tài khoản Google đang dùng cho lịch.
+5. Khi kết nối còn hiệu lực, thêm/sửa/xóa công việc và lịch sẽ được đồng bộ.
+   Sau khi tải lại trang hoặc khi quyền truy cập hết hạn, bấm **Kết nối lại**
+   để đồng bộ tiếp. Có thể bấm nút đồng bộ để gửi lại toàn bộ dữ liệu hiện có.
+
+StudyFlow chỉ xóa các sự kiện được chính StudyFlow đánh dấu là của ứng dụng;
+sự kiện khác trong Google Calendar không bị thay đổi. Nếu trước đây đã nhập
+tệp `.ics` hoặc từng thêm mục thủ công, hãy xóa các mục StudyFlow cũ trong
+Google Calendar trước lần đồng bộ đầu tiên để tránh trùng lặp.
+
+Đây là đồng bộ một chiều, không đọc thay đổi thực hiện trực tiếp trong Google
+Calendar về lại StudyFlow. Dữ liệu StudyFlow vẫn được lưu trong trình duyệt
+riêng của từng thiết bị; đồng bộ Google Calendar không biến các công việc đó
+thành cơ sở dữ liệu dùng chung giữa các thiết bị.
 
 StudyFlow hiện nhắc trong ứng dụng trước hạn một ngày và vào ngày đến hạn khi
 trang được mở; thông báo trình duyệt cần được cấp quyền. Tệp `.ics` có kèm
@@ -77,7 +105,7 @@ deadline vào Google Calendar, hãy bật thông báo của lịch đó trong Go
 Calendar. Gửi email Gmail tự động trực tiếp từ StudyFlow chưa được bật: Google
 yêu cầu quyền OAuth gửi thư và ứng dụng cần một dịch vụ phía máy chủ có thể
 lưu lịch công việc và chạy đúng thời điểm; hiện dữ liệu chỉ được lưu trong
-trình duyệt của người dùng.
+trình duyệt của người dùng. Không cần cấp quyền Gmail để dùng đồng bộ Calendar.
 
 ### Tính năng tập trung theo deadline
 
