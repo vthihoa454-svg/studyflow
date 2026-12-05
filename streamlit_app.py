@@ -7,6 +7,10 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 
 APP_DIR = Path(__file__).resolve().parent
+APP_JS_URL = (
+    "https://cdn.jsdelivr.net/gh/vthihoa454-svg/studyflow"
+    "@51234ae1d2774c2c9a538091c9ebaaf1bf644eb1/static/app.js"
+)
 
 st.set_page_config(
     page_title="StudyFlow — Học tập có kế hoạch",
@@ -62,7 +66,7 @@ def build_html(
         f"window.STUDYFLOW_STORAGE_SUFFIX = {storage_suffix_json};"
         "</script>"
     )
-    app_script = '<script src="/app/static/app.js"></script>'
+    app_script = f'<script src="{APP_JS_URL}"></script>'
     google_identity_script = '<script src="https://accounts.google.com/gsi/client" async></script>'
     html = html.replace(
         "</body>",

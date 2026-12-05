@@ -33,9 +33,9 @@ tên hiển thị được lưu trên trình duyệt hiện tại. Pomodoro có 
    `https://studyflow-<tên-tài-khoản>.streamlit.app`.
 
 Tệp `streamlit_app.py` hiển thị giao diện trực tiếp trong trang Streamlit
-(không nhúng iframe); `static/app.js` được phục vụ cùng origin để Google OAuth
-nhận đúng địa chỉ ứng dụng. Cấu hình `.streamlit/config.toml` bật phục vụ tài
-nguyên tĩnh này.
+(không nhúng iframe). JavaScript ứng dụng được tải từ bản phát hành cố định trên
+jsDelivr; giao diện vẫn chạy trên origin của Streamlit để Google OAuth nhận
+đúng địa chỉ ứng dụng.
 
 ## Đăng nhập Google an toàn
 
