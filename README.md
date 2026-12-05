@@ -60,3 +60,27 @@ dung. Đăng nhập thật cần một OAuth client do chủ sở hữu tạo:
 liệu giữa các tài khoản trên cùng trình duyệt. Dữ liệu học tập vẫn lưu cục bộ
 trên trình duyệt, không đồng bộ giữa thiết bị và không nằm trong cơ sở dữ liệu
 phía máy chủ.
+
+## Thời hạn, nhắc nhở và Google Calendar
+
+Hạn hoàn thành của mỗi công việc xuất hiện trên lịch ở chế độ ngày, tuần và
+tháng. Mở lịch ngày/tuần để thêm riêng từng công việc hoặc sự kiện vào Google
+Calendar. Nút **Xuất Google Calendar** tải tệp `.ics` chứa lịch học và deadline;
+trên máy tính, vào Google Calendar → **Cài đặt** → **Nhập và xuất** → **Chọn
+tệp từ máy tính** để nhập lịch. Đây là thao tác nhập một lần, không đồng bộ
+hai chiều khi dữ liệu StudyFlow thay đổi.
+
+StudyFlow hiện nhắc trong ứng dụng trước hạn một ngày và vào ngày đến hạn khi
+trang được mở; thông báo trình duyệt cần được cấp quyền. Tệp `.ics` có kèm
+nhắc trước hạn một ngày. Để nhận thông báo trên điện thoại sau khi nhập
+deadline vào Google Calendar, hãy bật thông báo của lịch đó trong Google
+Calendar. Gửi email Gmail tự động trực tiếp từ StudyFlow chưa được bật: Google
+yêu cầu quyền OAuth gửi thư và ứng dụng cần một dịch vụ phía máy chủ có thể
+lưu lịch công việc và chạy đúng thời điểm; hiện dữ liệu chỉ được lưu trong
+trình duyệt của người dùng.
+
+### Tính năng tập trung theo deadline
+
+Trong lịch ngày/tuần, chọn **🍅 25 phút** bên cạnh deadline để bắt đầu một phiên
+Pomodoro gắn với đúng công việc đó. Cách này giúp bắt đầu việc đang đến hạn
+thay vì chỉ xem danh sách nhiệm vụ.

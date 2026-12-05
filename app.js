@@ -1,4 +1,5 @@
 const STORAGE_KEY = "studyflow-data-v1";
+const ICS_ENCODER = new TextEncoder();
 const DEFAULT_PROFILE_NAME = "Bạn";
 const AUTHENTICATED_PROFILE_NAME = typeof window.STUDYFLOW_AUTHENTICATED_NAME === "string"
   ? window.STUDYFLOW_AUTHENTICATED_NAME.trim()
@@ -108,6 +109,7 @@ let calendarView = "month";
 let timerMode = "study";
 let timerRemaining = 25 * 60;
 let timerInterval = null;
+let focusTaskTitle = "";
 let toastTimeout;
 
 const pageContent = document.querySelector("#page-content");
@@ -175,37 +177,50 @@ function isOverdue(task) {
 const DUE_REMINDER_KEY = "studyflow-due-reminder-v1";
 const DUE_REMINDER_DAYS = 1;
 
-function getDueReminderTasks() {
+function getDueReminderTasks(daysUntilDue) {
   return state.tasks.filter((task) => {
     if (task.completed) return false;
     const daysLeft = Math.round(
       (new Date(`${task.dueDate}T12:00:00`) - new Date(`${today}T12:00:00`)) / 86400000,
     );
-    return daysLeft === DUE_REMINDER_DAYS;
+    return daysLeft === daysUntilDue;
   }).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
 function checkDueReminders() {
-  const tasks = getDueReminderTasks();
-  if (!tasks.length) return;
+  [DUE_REMINDER_DAYS, 0].forEach((daysUntilDue) => {
+    const tasks = getDueReminderTasks(daysUntilDue);
+    if (!tasks.length) return;
 
-  const reminderIds = tasks.map((task) => task.id).sort().join(",");
-  const reminderSignature = `${today}|${reminderIds}`;
-  if (localStorage.getItem(DUE_REMINDER_KEY) === reminderSignature) return;
+    const reminderIds = tasks.map((task) => task.id).sort().join(",");
+    const reminderSignature = `${today}|${daysUntilDue}|${reminderIds}`;
+    const reminderKey = `${DUE_REMINDER_KEY}:${daysUntilDue}`;
+    const previousReminderSignature = `${today}|${reminderIds}`;
+    if (
+      localStorage.getItem(reminderKey) === reminderSignature
+      || (
+        daysUntilDue === DUE_REMINDER_DAYS
+        && localStorage.getItem(DUE_REMINDER_KEY) === previousReminderSignature
+      )
+    ) {
+      localStorage.setItem(reminderKey, reminderSignature);
+      return;
+    }
 
-  const firstTask = tasks[0];
-  const deadlineText = "ngày mai";
-  const message = tasks.length === 1
-    ? `"${firstTask.title}" sẽ hết hạn ${deadlineText}.`
-    : `Có ${tasks.length} công việc sắp hết hạn. Công việc gần nhất: "${firstTask.title}" (${deadlineText}).`;
+    const firstTask = tasks[0];
+    const deadlineText = daysUntilDue === 0 ? "hôm nay" : "ngày mai";
+    const message = tasks.length === 1
+      ? `"${firstTask.title}" đến hạn ${deadlineText}.`
+      : `Có ${tasks.length} công việc đến hạn ${deadlineText}. Gần nhất: "${firstTask.title}".`;
 
-  showToast(`Nhắc nhở: ${message}`);
+    showToast(`Nhắc nhở: ${message}`);
 
-  if ("Notification" in window && Notification.permission === "granted") {
-    new Notification("StudyFlow - Công việc sắp hết hạn", { body: message });
-  }
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("StudyFlow - Nhắc hạn công việc", { body: message });
+    }
 
-  localStorage.setItem(DUE_REMINDER_KEY, reminderSignature);
+    localStorage.setItem(reminderKey, reminderSignature);
+  });
 }
 
 async function requestReminderPermission() {
@@ -369,7 +384,129 @@ function renderTasks() {
 }
 
 function eventsForDate(date) {
-  return state.events.filter((event) => event.date === date).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const events = state.events
+    .filter((event) => event.date === date)
+    .map((event) => ({ ...event, kind: "event" }));
+  const tasks = state.tasks
+    .filter((task) => task.dueDate === date)
+    .map((task) => ({ ...task, date, kind: "task" }));
+  return [...events, ...tasks].sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === "event" ? -1 : 1;
+    return (a.startTime || "").localeCompare(b.startTime || "");
+  });
+}
+
+function googleCalendarUrl(item) {
+  const formatDatePart = (value) => value.replace(/-/g, "");
+  const task = item.kind === "task";
+  const start = task
+    ? formatDatePart(item.date)
+    : `${formatDatePart(item.date)}T${item.startTime.replace(":", "")}00`;
+  const end = task
+    ? formatDatePart(shiftDate(item.date, 1))
+    : `${formatDatePart(item.date)}T${item.endTime.replace(":", "")}00`;
+  const course = getCourse(item.courseId)?.name;
+  const details = [
+    task ? "Hạn hoàn thành công việc StudyFlow." : `Sự kiện StudyFlow: ${EVENT_TYPES[item.type] || "Lịch học"}.`,
+    course ? `Môn học: ${course}` : "",
+    item.description || "",
+  ].filter(Boolean).join("\n");
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: task ? `Hạn nộp: ${item.title}` : item.title,
+    dates: `${start}/${end}`,
+    details,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function escapeICSText(value) {
+  return String(value || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+function foldICSLine(line) {
+  let folded = "";
+  let byteLength = 0;
+  for (const character of line) {
+    const characterLength = ICS_ENCODER.encode(character).length;
+    if (byteLength + characterLength > 73) {
+      folded += "\r\n ";
+      byteLength = 1;
+    }
+    folded += character;
+    byteLength += characterLength;
+  }
+  return folded;
+}
+
+function toUTCDateTime(date, time) {
+  return new Date(`${date}T${time}:00`).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+function exportCalendar() {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//StudyFlow//Study Calendar//VI",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "X-WR-CALNAME:StudyFlow",
+  ];
+  state.events.forEach((event) => {
+    const course = getCourse(event.courseId)?.name;
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${escapeICSText(event.id)}@studyflow`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART:${toUTCDateTime(event.date, event.startTime)}`,
+      `DTEND:${toUTCDateTime(event.date, event.endTime)}`,
+      `SUMMARY:${escapeICSText(event.title)}`,
+      `DESCRIPTION:${escapeICSText([EVENT_TYPES[event.type], course].filter(Boolean).join(" - "))}`,
+      "END:VEVENT",
+    );
+  });
+  state.tasks.forEach((task) => {
+    const course = getCourse(task.courseId)?.name;
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${escapeICSText(task.id)}@studyflow`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${task.dueDate.replace(/-/g, "")}`,
+      `DTEND;VALUE=DATE:${shiftDate(task.dueDate, 1).replace(/-/g, "")}`,
+      `SUMMARY:${escapeICSText(`${task.completed ? "✓ " : ""}Hạn nộp: ${task.title}`)}`,
+      `DESCRIPTION:${escapeICSText([task.description, course ? `Môn học: ${course}` : "", `Ưu tiên: ${PRIORITIES[task.priority] || "Trung bình"}`].filter(Boolean).join("\n"))}`,
+      "BEGIN:VALARM",
+      "TRIGGER:-P1D",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:${escapeICSText(`Ngày mai đến hạn: ${task.title}`)}`,
+      "END:VALARM",
+      "END:VEVENT",
+    );
+  });
+  lines.push("END:VCALENDAR");
+  const blob = new Blob([`\uFEFF${lines.map(foldICSLine).join("\r\n")}\r\n`], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "studyflow-calendar.ics";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  showToast("Đã tải lịch StudyFlow (.ics) để nhập vào Google Calendar.");
+}
+
+function renderCalendarAgendaItem(item, dateLabel) {
+  const course = getCourse(item.courseId);
+  if (item.kind === "task") {
+    return `<article class="week-event calendar-task ${item.completed ? "is-complete" : ""}"><span class="week-event-date">${dateLabel}</span><div class="week-event-copy"><strong>${item.completed ? "✓ " : "▤ "}Hạn nộp: ${escapeHTML(item.title)}</strong><span>${escapeHTML(course?.name || "Chưa phân môn")} · ${item.completed ? "Đã hoàn thành" : `Ưu tiên ${PRIORITIES[item.priority] || "Trung bình"}`}</span></div><div class="calendar-item-actions"><a class="calendar-google-link" href="${escapeHTML(googleCalendarUrl(item))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>${item.completed ? "" : `<button class="calendar-focus-button" data-action="focus-task" data-id="${escapeHTML(item.id)}">🍅 25 phút</button>`}</div></article>`;
+  }
+  return `<article class="week-event"><span class="week-event-date">${dateLabel}${item.startTime ? `<br />${escapeHTML(item.startTime)} – ${escapeHTML(item.endTime)}` : ""}</span><div class="week-event-copy"><strong>${EVENT_ICONS[item.type] || "•"} ${escapeHTML(item.title)}</strong><span>${EVENT_TYPES[item.type] || "Sự kiện"} · ${escapeHTML(course?.name || "Chưa phân môn")}</span></div><a class="calendar-google-link" href="${escapeHTML(googleCalendarUrl(item))}" target="_blank" rel="noopener noreferrer">Google Calendar</a></article>`;
 }
 
 function renderMonthCalendar() {
@@ -383,7 +520,7 @@ function renderMonthCalendar() {
     date.setDate(gridStart.getDate() + index);
     const key = dateKey(date);
     const events = eventsForDate(key);
-    return `<div class="calendar-cell ${date.getMonth() === month ? "" : "muted"} ${key === today ? "today" : ""} ${key === dateKey(calendarDate) ? "selected" : ""}" data-action="select-date" data-date="${key}"><span class="calendar-date">${date.getDate()}</span>${events.slice(0, 3).map((event) => `<div class="calendar-event ${escapeHTML(event.type)}" title="${escapeHTML(event.title)}">${escapeHTML(event.startTime)} ${escapeHTML(event.title)}</div>`).join("")}${events.length > 3 ? `<div class="calendar-event">+${events.length - 3} lịch khác</div>` : ""}</div>`;
+    return `<div class="calendar-cell ${date.getMonth() === month ? "" : "muted"} ${key === today ? "today" : ""} ${key === dateKey(calendarDate) ? "selected" : ""}" data-action="select-date" data-date="${key}"><span class="calendar-date">${date.getDate()}</span>${events.slice(0, 3).map((event) => `<div class="calendar-event ${event.kind === "task" ? "task" : escapeHTML(event.type)} ${event.kind === "task" && event.completed ? "is-complete" : ""}" title="${event.kind === "task" ? "Hạn nộp: " : ""}${escapeHTML(event.title)}">${event.kind === "task" ? (event.completed ? "✓ " : "▤ ") : `${escapeHTML(event.startTime)} `}${escapeHTML(event.title)}</div>`).join("")}${events.length > 3 ? `<div class="calendar-event">+${events.length - 3} mục khác</div>` : ""}</div>`;
   });
   return `<div class="calendar-grid">${DAY_NAMES.map((day) => `<div class="calendar-weekday">${day}</div>`).join("")}${cells.join("")}</div>`;
 }
@@ -391,7 +528,7 @@ function renderMonthCalendar() {
 function renderDayCalendar() {
   const date = dateKey(calendarDate);
   const events = eventsForDate(date);
-  return `<div class="agenda-date-heading">${formatDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div><div class="day-list">${events.length ? events.map((event) => `<div class="week-event"><span class="week-event-date">${event.startTime} – ${event.endTime}</span><div class="week-event-copy"><strong>${escapeHTML(event.title)}</strong><span>${EVENT_TYPES[event.type]} · ${escapeHTML(getCourse(event.courseId)?.name || "Chưa phân môn")}</span></div><span class="status-pill ${event.type === "exam" ? "late" : "todo"}">${EVENT_TYPES[event.type]}</span></div>`).join("") : `<div class="empty-state"><span>☀</span>Ngày này chưa có sự kiện nào.<br /><button class="text-link" data-action="open-event">Thêm sự kiện →</button></div>`}</div>`;
+  return `<div class="agenda-date-heading">${formatDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div><div class="day-list">${events.length ? events.map((event) => renderCalendarAgendaItem(event, event.kind === "task" ? "Hạn hoàn thành" : "")).join("") : `<div class="empty-state"><span>☀</span>Ngày này chưa có sự kiện nào.<br /><button class="text-link" data-action="open-event">Thêm sự kiện →</button></div>`}</div>`;
 }
 
 function renderWeekCalendar() {
@@ -399,7 +536,7 @@ function renderWeekCalendar() {
   const events = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index)).flatMap((date) =>
     eventsForDate(date).map((event) => ({ ...event, day: date })),
   );
-  return `<div class="week-list">${events.length ? events.map((event) => `<div class="week-event"><span class="week-event-date">${formatDate(event.day, { weekday: "short", day: "numeric", month: "short" })}<br />${event.startTime} – ${event.endTime}</span><div class="week-event-copy"><strong>${escapeHTML(event.title)}</strong><span>${EVENT_TYPES[event.type]} · ${escapeHTML(getCourse(event.courseId)?.name || "Chưa phân môn")}</span></div><span class="status-pill ${event.type === "exam" ? "late" : "todo"}">${EVENT_TYPES[event.type]}</span></div>`).join("") : `<div class="empty-state"><span>🗓</span>Tuần này chưa có lịch. Thêm một sự kiện để lên kế hoạch nhé.</div>`}</div>`;
+  return `<div class="week-list">${events.length ? events.map((event) => renderCalendarAgendaItem(event, event.kind === "task" ? `Hạn · ${formatDate(event.day, { weekday: "short", day: "numeric", month: "short" })}` : `${formatDate(event.day, { weekday: "short", day: "numeric", month: "short" })}${event.startTime ? `<br />${escapeHTML(event.startTime)} – ${escapeHTML(event.endTime)}` : ""}`)).join("") : `<div class="empty-state"><span>🗓</span>Tuần này chưa có lịch. Thêm một sự kiện để lên kế hoạch nhé.</div>`}</div>`;
 }
 
 function renderCalendar() {
@@ -408,7 +545,7 @@ function renderCalendar() {
   else if (calendarView === "week") title = `Tuần ${formatDate(getMonday(dateKey(calendarDate)), { day: "numeric", month: "short" })}`;
   else title = `${MONTH_NAMES[calendarDate.getMonth()]} ${calendarDate.getFullYear()}`;
   const content = calendarView === "month" ? renderMonthCalendar() : calendarView === "week" ? renderWeekCalendar() : renderDayCalendar();
-  return `${pageHeading("Thời gian biểu", "Sắp xếp lịch học, bài tập và những ngày kiểm tra quan trọng.", `<button class="button button-primary" data-action="open-event">＋ Thêm lịch</button>`)}
+  return `${pageHeading("Thời gian biểu", "Lịch học và hạn công việc được gom vào một nơi để bạn không bỏ lỡ deadline.", `<div class="calendar-heading-actions"><button class="button button-quiet" data-action="export-calendar">⇩ Xuất Google Calendar</button><button class="button button-primary" data-action="open-event">＋ Thêm lịch</button></div>`)}
     <section class="panel calendar-panel"><div class="panel-heading"><div class="calendar-controls"><button class="icon-button" data-action="calendar-prev" aria-label="Trước">‹</button><button class="icon-button" data-action="calendar-today">•</button><button class="icon-button" data-action="calendar-next" aria-label="Tiếp">›</button><span class="calendar-month">${title}</span></div><div class="view-switch">${[["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"]].map(([key, label]) => `<button class="${calendarView === key ? "active" : ""}" data-action="calendar-view" data-view="${key}">${label}</button>`).join("")}</div></div>${content}</section>
     <div class="toolbar"><span class="panel-heading"><span style="color:#526078;font-size:10px;font-weight:700">Chú thích</span></span><div class="chart-legend"><span><i class="legend-dot"></i>Lịch học</span><span><i class="legend-dot" style="background:#f0aa8c"></i>Kiểm tra</span><span><i class="legend-dot" style="background:#5fc3a2"></i>Bài tập</span></div></div>`;
 }
@@ -507,7 +644,8 @@ function openPage(page) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function openPomodoro() {
+function openPomodoro(task = null) {
+  focusTaskTitle = task?.title || "";
   renderTimer();
   pomodoroDialog.showModal();
 }
@@ -519,6 +657,9 @@ function renderTimer() {
   document.querySelector("#pomodoro-clock").textContent = time;
   document.querySelector("#mini-timer").textContent = time;
   document.querySelector("#pomodoro-mode").textContent = timerMode === "study" ? "Thời gian học" : "Thời gian nghỉ";
+  const focusLabel = document.querySelector("#pomodoro-task");
+  focusLabel.textContent = focusTaskTitle ? `Đang tập trung: ${focusTaskTitle}` : "";
+  focusLabel.hidden = !focusTaskTitle;
   document.querySelector(".timer-start").textContent = timerInterval ? "Ⅱ Tạm dừng" : "▶ Bắt đầu";
   const elapsed = timerMode === "study" ? (1500 - timerRemaining) / 1500 : (300 - timerRemaining) / 300;
   document.querySelector(".timer-ring").style.background = `conic-gradient(#6f8ced ${Math.max(0, Math.min(100, elapsed * 100))}%, #e8edfb ${Math.max(0, Math.min(100, elapsed * 100))}%)`;
@@ -543,6 +684,10 @@ document.addEventListener("click", (event) => {
   else if (action === "open-course") showCourseDialog();
   else if (action === "open-event") showEventDialog();
   else if (action === "open-pomodoro") openPomodoro();
+  else if (action === "focus-task") {
+    const task = state.tasks.find((item) => item.id === id);
+    if (task) openPomodoro(task);
+  } else if (action === "export-calendar") exportCalendar();
   else if (action === "close-dialog") actionElement.closest("dialog").close();
   else if (action === "toggle-task") toggleTask(id);
   else if (action === "edit-task") showTaskDialog(state.tasks.find((task) => task.id === id));
@@ -615,7 +760,7 @@ document.querySelector("#task-form").addEventListener("submit", (event) => {
     showToast("Hạn hoàn thành không thể trước ngày bắt đầu.", true);
     return;
   }
-  if (!state.courses.some((course) => course.id === values.get("courseId"))) {
+  if (values.get("courseId") && !state.courses.some((course) => course.id === values.get("courseId"))) {
     showToast("Vui lòng chọn một môn học hợp lệ.", true);
     return;
   }
@@ -661,7 +806,7 @@ document.querySelector("#event-form").addEventListener("submit", (event) => {
     showToast("Thời gian kết thúc cần sau thời gian bắt đầu.", true);
     return;
   }
-  if (!state.courses.some((course) => course.id === values.get("courseId"))) {
+  if (values.get("courseId") && !state.courses.some((course) => course.id === values.get("courseId"))) {
     showToast("Vui lòng chọn một môn học hợp lệ.", true);
     return;
   }
