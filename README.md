@@ -32,9 +32,10 @@ tên hiển thị được lưu trên trình duyệt hiện tại. Pomodoro có 
 5. Chọn **Deploy**. Sau khi triển khai, Streamlit cấp URL dạng
    `https://studyflow-<tên-tài-khoản>.streamlit.app`.
 
-Tệp `streamlit_app.py` hiển thị giao diện HTML/CSS/JavaScript trực tiếp trong
-trang Streamlit (không nhúng iframe) để Google OAuth nhận đúng origin của ứng
-dụng.
+Tệp `streamlit_app.py` hiển thị giao diện trực tiếp trong trang Streamlit
+(không nhúng iframe); `static/app.js` được phục vụ cùng origin để Google OAuth
+nhận đúng địa chỉ ứng dụng. Cấu hình `.streamlit/config.toml` bật phục vụ tài
+nguyên tĩnh này.
 
 ## Đăng nhập Google an toàn
 

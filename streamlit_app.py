@@ -24,22 +24,8 @@ def build_html(
 ) -> str:
     html = (APP_DIR / "index.html").read_text(encoding="utf-8")
     css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
-    javascript = (APP_DIR / "app.js").read_text(encoding="utf-8")
-    javascript = javascript.replace(
-        '"studyflow-data-v1"',
-        f'"studyflow-data-v1:{user_namespace}"',
-        1,
-    )
-    javascript = javascript.replace(
-        '"studyflow-due-reminder-v1"',
-        f'"studyflow-due-reminder-v1:{user_namespace}"',
-        1,
-    )
     html = html.replace('<link rel="stylesheet" href="styles.css" />', "")
-    html = html.replace(
-        '<script src="app.js" defer></script>',
-        "",
-    )
+    html = html.replace('<script src="static/app.js" defer></script>', "")
     migration_script = f"""
     <script>
       function migrateStudyFlowStorage(oldKey, newKey) {{
@@ -63,6 +49,7 @@ def build_html(
     user_email_json = json.dumps(user_email, ensure_ascii=True).replace("<", "\\u003c")
     client_id_json = json.dumps(google_client_id, ensure_ascii=True).replace("<", "\\u003c")
     namespace_json = json.dumps(user_namespace, ensure_ascii=True)
+    storage_suffix_json = json.dumps(f":{user_namespace}", ensure_ascii=True)
     profile_script = (
         "<script>window.STUDYFLOW_AUTHENTICATED_NAME = "
         f"{display_name_json};</script>"
@@ -72,17 +59,14 @@ def build_html(
         f"window.STUDYFLOW_AUTHENTICATED_EMAIL = {user_email_json};"
         f"window.STUDYFLOW_GOOGLE_CLIENT_ID = {client_id_json};"
         f"window.STUDYFLOW_USER_NAMESPACE = {namespace_json};"
+        f"window.STUDYFLOW_STORAGE_SUFFIX = {storage_suffix_json};"
         "</script>"
     )
+    app_script = '<script src="/app/static/app.js"></script>'
     google_identity_script = '<script src="https://accounts.google.com/gsi/client" async></script>'
-    javascript_split = javascript.index("function googleCalendarItems() {")
-    app_scripts = (
-        f"<script>{javascript[:javascript_split]}</script>"
-        f"<script>{javascript[javascript_split:]}</script>"
-    )
     html = html.replace(
         "</body>",
-        f"{migration_script}{profile_script}{calendar_script}{app_scripts}{google_identity_script}\n</body>",
+        f"{migration_script}{profile_script}{calendar_script}{app_script}{google_identity_script}\n</body>",
     )
     body_start = html.index("<body>") + len("<body>")
     body_end = html.rindex("</body>")

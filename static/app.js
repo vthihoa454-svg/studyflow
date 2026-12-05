@@ -1,4 +1,4 @@
-const STORAGE_KEY = "studyflow-data-v1";
+const STORAGE_KEY = `studyflow-data-v1${window.STUDYFLOW_STORAGE_SUFFIX || ""}`;
 const ICS_ENCODER = new TextEncoder();
 const DEFAULT_PROFILE_NAME = "Bạn";
 const AUTHENTICATED_PROFILE_NAME = typeof window.STUDYFLOW_AUTHENTICATED_NAME === "string"
@@ -181,7 +181,7 @@ function isOverdue(task) {
   return !task.completed && task.dueDate < today;
 }
 
-const DUE_REMINDER_KEY = "studyflow-due-reminder-v1";
+const DUE_REMINDER_KEY = `studyflow-due-reminder-v1${window.STUDYFLOW_STORAGE_SUFFIX || ""}`;
 const DUE_REMINDER_DAYS = 1;
 
 function getDueReminderTasks(daysUntilDue) {
@@ -795,13 +795,13 @@ function render() {
 function showTaskDialog(task = null) {
   const form = document.querySelector("#task-form");
   form.reset();
-  form.elements.id.value = task?.id || "";
-  form.elements.title.value = task?.title || "";
+  form.elements.taskId.value = task?.id || "";
+  form.elements.taskTitle.value = task?.title || "";
   form.elements.courseId.innerHTML = courseOptions(task?.courseId || "");
   form.elements.priority.value = task?.priority || "medium";
   form.elements.startDate.value = task?.startDate || today;
   form.elements.dueDate.value = task?.dueDate || today;
-  form.elements.description.value = task?.description || "";
+  form.elements.taskDescription.value = task?.description || "";
   document.querySelector("#task-dialog-title").textContent = task ? "Chỉnh sửa công việc" : "Thêm công việc";
   taskDialog.showModal();
 }
@@ -809,8 +809,8 @@ function showTaskDialog(task = null) {
 function showCourseDialog(course = null) {
   const form = document.querySelector("#course-form");
   form.reset();
-  form.elements.id.value = course?.id || "";
-  form.elements.name.value = course?.name || "";
+  form.elements.courseId.value = course?.id || "";
+  form.elements.courseName.value = course?.name || "";
   form.elements.teacher.value = course?.teacher || "";
   form.elements.color.value = course?.color || "blue";
   document.querySelector("#course-dialog-title").textContent = course ? "Chỉnh sửa môn học" : "Thêm môn học";
@@ -950,7 +950,7 @@ document.addEventListener("click", (event) => {
   } else if (action === "toggle-sidebar") document.querySelector("#sidebar").classList.toggle("open");
   else if (action === "edit-profile") {
     const form = document.querySelector("#profile-form");
-    form.elements.name.value = state.profile.name;
+    form.elements.displayName.value = state.profile.name;
     profileDialog.showModal();
   }
 });
@@ -967,16 +967,16 @@ document.querySelector("#task-form").addEventListener("submit", (event) => {
     showToast("Vui lòng chọn một môn học hợp lệ.", true);
     return;
   }
-  const id = values.get("id") || `task-${crypto.randomUUID()}`;
+  const id = values.get("taskId") || `task-${crypto.randomUUID()}`;
   const existing = state.tasks.find((task) => task.id === id);
   const task = {
     id,
-    title: String(values.get("title")).trim(),
+    title: String(values.get("taskTitle")).trim(),
     courseId: values.get("courseId"),
     priority: values.get("priority"),
     startDate: values.get("startDate"),
     dueDate: values.get("dueDate"),
-    description: String(values.get("description")).trim(),
+    description: String(values.get("taskDescription")).trim(),
     completed: existing?.completed || false,
     createdAt: existing?.createdAt || today,
   };
@@ -991,8 +991,8 @@ document.querySelector("#task-form").addEventListener("submit", (event) => {
 document.querySelector("#course-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const values = new FormData(event.currentTarget);
-  const id = values.get("id") || `course-${crypto.randomUUID()}`;
-  const course = { id, name: String(values.get("name")).trim(), teacher: String(values.get("teacher")).trim(), color: values.get("color") };
+  const id = values.get("courseId") || `course-${crypto.randomUUID()}`;
+  const course = { id, name: String(values.get("courseName")).trim(), teacher: String(values.get("teacher")).trim(), color: values.get("color") };
   const exists = state.courses.some((item) => item.id === id);
   const courses = exists ? state.courses.map((item) => item.id === id ? course : item) : [...state.courses, course];
   if (saveState({ ...state, courses })) {
@@ -1015,7 +1015,7 @@ document.querySelector("#event-form").addEventListener("submit", (event) => {
   }
   const item = {
     id: `event-${crypto.randomUUID()}`,
-    title: String(values.get("title")).trim(),
+    title: String(values.get("eventTitle")).trim(),
     type: values.get("type"),
     courseId: values.get("courseId"),
     date: values.get("date"),
@@ -1032,7 +1032,7 @@ document.querySelector("#event-form").addEventListener("submit", (event) => {
 document.querySelector("#profile-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const values = new FormData(event.currentTarget);
-  const name = String(values.get("name")).trim();
+  const name = String(values.get("displayName")).trim();
   if (!name) return;
   if (saveState({ ...state, profile: { ...state.profile, name } })) {
     profileDialog.close();

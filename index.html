@@ -16,7 +16,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
-    <script src="app.js" defer></script>
+    <script src="static/app.js" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -82,15 +82,15 @@
           <div><p class="eyebrow">KẾ HOẠCH HỌC TẬP</p><h2 id="task-dialog-title">Thêm công việc</h2></div>
           <button class="icon-button close-dialog" type="button" data-action="close-dialog" aria-label="Đóng">×</button>
         </div>
-        <input type="hidden" name="id" />
-        <label class="field-label">Tên công việc<input name="title" required maxlength="100" placeholder="Ví dụ: Ôn tập chương 3" /></label>
+        <input type="hidden" name="taskId" />
+        <label class="field-label">Tên công việc<input name="taskTitle" required maxlength="100" placeholder="Ví dụ: Ôn tập chương 3" /></label>
         <div class="form-grid">
           <label class="field-label">Môn học<select name="courseId" id="task-course"></select></label>
           <label class="field-label">Mức độ ưu tiên<select name="priority"><option value="high">Cao</option><option value="medium" selected>Trung bình</option><option value="low">Thấp</option></select></label>
           <label class="field-label">Ngày bắt đầu<input name="startDate" type="date" required /></label>
           <label class="field-label">Hạn hoàn thành<input name="dueDate" type="date" required /></label>
         </div>
-        <label class="field-label">Mô tả<textarea name="description" rows="3" maxlength="400" placeholder="Ghi chú thêm cho công việc..."></textarea></label>
+        <label class="field-label">Mô tả<textarea name="taskDescription" rows="3" maxlength="400" placeholder="Ghi chú thêm cho công việc..."></textarea></label>
         <div class="dialog-actions"><button class="button button-quiet" type="button" data-action="close-dialog">Hủy</button><button class="button button-primary" type="submit">Lưu công việc <span>→</span></button></div>
       </form>
     </dialog>
@@ -101,8 +101,8 @@
           <div><p class="eyebrow">KHÔNG GIAN HỌC TẬP</p><h2 id="course-dialog-title">Thêm môn học</h2></div>
           <button class="icon-button close-dialog" type="button" data-action="close-dialog" aria-label="Đóng">×</button>
         </div>
-        <input type="hidden" name="id" />
-        <label class="field-label">Tên môn học<input name="name" required maxlength="60" placeholder="Ví dụ: Toán cao cấp" /></label>
+        <input type="hidden" name="courseId" />
+        <label class="field-label">Tên môn học<input name="courseName" required maxlength="60" placeholder="Ví dụ: Toán cao cấp" /></label>
         <div class="form-grid">
           <label class="field-label">Giảng viên<input name="teacher" maxlength="60" placeholder="Tên giảng viên" /></label>
           <label class="field-label">Màu nhận diện<select name="color"><option value="blue">Xanh dương</option><option value="violet">Tím</option><option value="mint">Xanh mint</option><option value="peach">Cam đào</option><option value="rose">Hồng</option><option value="amber">Vàng</option></select></label>
@@ -117,7 +117,7 @@
           <div><p class="eyebrow">LỊCH CỦA BẠN</p><h2>Thêm lịch mới</h2></div>
           <button class="icon-button close-dialog" type="button" data-action="close-dialog" aria-label="Đóng">×</button>
         </div>
-        <label class="field-label">Tên sự kiện<input name="title" required maxlength="100" placeholder="Ví dụ: Lớp Giải tích" /></label>
+        <label class="field-label">Tên sự kiện<input name="eventTitle" required maxlength="100" placeholder="Ví dụ: Lớp Giải tích" /></label>
         <div class="form-grid">
           <label class="field-label">Loại sự kiện<select name="type"><option value="class">Lịch học</option><option value="exam">Kiểm tra</option><option value="assignment">Làm bài tập</option></select></label>
           <label class="field-label">Môn học<select name="courseId" id="event-course"></select></label>
@@ -147,7 +147,7 @@
     <dialog class="app-dialog small-dialog" id="profile-dialog">
       <form id="profile-form" method="dialog">
         <div class="dialog-heading"><div><p class="eyebrow">HỒ SƠ CỦA BẠN</p><h2>Đổi tên hiển thị</h2></div><button class="icon-button close-dialog" type="button" data-action="close-dialog" aria-label="Đóng">×</button></div>
-        <label class="field-label">Tên của bạn<input name="name" required maxlength="30" /></label>
+        <label class="field-label">Tên của bạn<input name="displayName" required maxlength="30" /></label>
         <div class="dialog-actions"><button class="button button-quiet" type="button" data-action="close-dialog">Hủy</button><button class="button button-primary" type="submit">Cập nhật</button></div>
       </form>
     </dialog>
