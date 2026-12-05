@@ -35,10 +35,7 @@ def build_html(
         f'"studyflow-due-reminder-v1:{user_namespace}"',
         1,
     )
-    html = html.replace(
-        '<link rel="stylesheet" href="styles.css" />',
-        f"<style>{css}</style>",
-    )
+    html = html.replace('<link rel="stylesheet" href="styles.css" />', "")
     html = html.replace(
         '<script src="app.js" defer></script>',
         "",
@@ -82,7 +79,9 @@ def build_html(
         "</body>",
         f"{migration_script}{profile_script}{calendar_script}<script>{javascript}</script>\n</body>",
     )
-    return html
+    body_start = html.index("<body>") + len("<body>")
+    body_end = html.rindex("</body>")
+    return f"<style>{css}</style>{html[body_start:body_end]}"
 
 
 def auth_is_configured() -> bool:
