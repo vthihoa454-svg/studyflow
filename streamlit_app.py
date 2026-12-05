@@ -75,9 +75,14 @@ def build_html(
         "</script>"
     )
     google_identity_script = '<script src="https://accounts.google.com/gsi/client" async></script>'
+    javascript_split = javascript.index("function googleCalendarItems() {")
+    app_scripts = (
+        f"<script>{javascript[:javascript_split]}</script>"
+        f"<script>{javascript[javascript_split:]}</script>"
+    )
     html = html.replace(
         "</body>",
-        f"{migration_script}{profile_script}{calendar_script}<script>{javascript}</script>{google_identity_script}\n</body>",
+        f"{migration_script}{profile_script}{calendar_script}{app_scripts}{google_identity_script}\n</body>",
     )
     body_start = html.index("<body>") + len("<body>")
     body_end = html.rindex("</body>")
