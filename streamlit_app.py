@@ -73,11 +73,11 @@ def build_html(
         f"window.STUDYFLOW_GOOGLE_CLIENT_ID = {client_id_json};"
         f"window.STUDYFLOW_USER_NAMESPACE = {namespace_json};"
         "</script>"
-        '<script src="https://accounts.google.com/gsi/client" async></script>'
     )
+    google_identity_script = '<script src="https://accounts.google.com/gsi/client" async></script>'
     html = html.replace(
         "</body>",
-        f"{migration_script}{profile_script}{calendar_script}<script>{javascript}</script>\n</body>",
+        f"{migration_script}{profile_script}{calendar_script}<script>{javascript}</script>{google_identity_script}\n</body>",
     )
     body_start = html.index("<body>") + len("<body>")
     body_end = html.rindex("</body>")
