@@ -37,6 +37,10 @@ Tệp `streamlit_app.py` hiển thị giao diện trực tiếp trong trang Stre
 jsDelivr; giao diện vẫn chạy trên origin của Streamlit để Google OAuth nhận
 đúng địa chỉ ứng dụng.
 
+Để tạo một app thứ hai từ cùng repository, chọn `streamlit_app_second.py` làm
+tệp khởi chạy. Mỗi app có Secrets riêng; thêm Secrets và cập nhật OAuth origin
+cùng redirect URI theo URL mới của app thứ hai.
+
 ## Đăng nhập Google an toàn
 
 Ứng dụng Streamlit yêu cầu đăng nhập bằng Google OIDC trước khi hiển thị nội
