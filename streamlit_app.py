@@ -9,7 +9,7 @@ from streamlit.errors import StreamlitSecretNotFoundError
 APP_DIR = Path(__file__).resolve().parent
 APP_JS_URL = (
     "https://cdn.jsdelivr.net/gh/vthihoa454-svg/studyflow"
-    "@9169cbfd548df1c0f8fea6d36974b856f28a79e6/static/app.js"
+    "@1e584a47969cf97f40b97fb73ca07cb92340452f/static/app.js"
 )
 
 st.set_page_config(
