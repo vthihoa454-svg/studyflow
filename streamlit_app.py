@@ -97,6 +97,7 @@ def render_login_page(configured: bool) -> None:
     st.markdown(
         """
         <style>
+        @import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap");
         .stApp {
             background:
                 radial-gradient(ellipse at 12% 10%, #e8efff 0, transparent 34%),
@@ -128,7 +129,7 @@ def render_login_page(configured: bool) -> None:
             gap: 10px;
             margin-bottom: 28px;
             color: #293752;
-            font: 800 24px Manrope, sans-serif;
+            font: 800 24px "Be Vietnam Pro", sans-serif;
             letter-spacing: -1px;
         }
         .login-mark {
@@ -146,18 +147,18 @@ def render_login_page(configured: bool) -> None:
         .login-card h1 {
             margin: 0;
             color: #293752;
-            font: 800 25px Manrope, sans-serif;
+            font: 800 25px "Be Vietnam Pro", sans-serif;
             letter-spacing: -.8px;
         }
         .login-card p {
             margin: 11px 0 0;
             color: #8995a8;
-            font: 13px/1.7 "DM Sans", sans-serif;
+            font: 13px/1.7 "Be Vietnam Pro", sans-serif;
         }
         .login-note {
             margin-top: 19px;
             color: #a0aabb;
-            font: 11px/1.6 "DM Sans", sans-serif;
+            font: 11px/1.6 "Be Vietnam Pro", sans-serif;
             text-align: center;
         }
         [data-testid="stButton"] > button {
