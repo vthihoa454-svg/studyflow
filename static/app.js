@@ -25,7 +25,7 @@ const COLOR_HEX = {
 const PRIORITIES = { high: "Cao", medium: "Trung bình", low: "Thấp" };
 const EVENT_TYPES = { class: "Lịch học", exam: "Kiểm tra", assignment: "Làm bài tập" };
 const EVENT_ICONS = { class: "▣", exam: "✎", assignment: "▤" };
-const DAY_NAMES = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const DAY_NAMES = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const MONTH_NAMES = ["tháng 1", "tháng 2", "tháng 3", "tháng 4", "tháng 5", "tháng 6", "tháng 7", "tháng 8", "tháng 9", "tháng 10", "tháng 11", "tháng 12"];
 const today = dateKey(new Date());
 
