@@ -238,6 +238,36 @@ if not display_name:
     display_name = str(st.user.get("given_name") or "").strip()
 if not display_name:
     display_name = user_email.partition("@")[0] or "Bạn"
+st.markdown(
+    """
+    <style>
+    [data-testid="stHeader"] { display: none; }
+    [data-testid="stMainBlockContainer"] { padding-top: 0 !important; }
+    [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {
+        width: calc(100% - 252px);
+        margin-left: 252px;
+        padding: 18px 42px 0;
+        align-items: center;
+    }
+    @media (max-width: 1100px) and (min-width: 801px) {
+        [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {
+            width: calc(100% - 220px);
+            margin-left: 220px;
+            padding-right: 27px;
+            padding-left: 27px;
+        }
+    }
+    @media (max-width: 800px) {
+        [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {
+            width: 100%;
+            margin-left: 0;
+            padding: 14px 18px 0;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 account, sign_out = st.columns([8, 1])
 with account:
     st.caption(f"Đã đăng nhập{f' với {user_email}' if user_email else ''}")
