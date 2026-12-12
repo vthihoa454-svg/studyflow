@@ -101,6 +101,14 @@ def render_privacy_policy() -> None:
     st.markdown("[← Quay lại StudyFlow](https://studyflow-ylzkhxuubzwjxtcnmebzui.streamlit.app/)")
 
 
+def render_terms_of_service() -> None:
+    st.markdown(
+        (APP_DIR / "terms_of_service.md").read_text(encoding="utf-8"),
+        unsafe_allow_html=False,
+    )
+    st.markdown("[← Quay lại StudyFlow](https://studyflow-ylzkhxuubzwjxtcnmebzui.streamlit.app/)")
+
+
 def render_login_page(configured: bool) -> None:
     st.markdown(
         """
@@ -226,8 +234,12 @@ def render_login_page(configured: bool) -> None:
         )
 
 
-if st.query_params.get("page") == "privacy":
+page = st.query_params.get("page")
+if page == "privacy":
     render_privacy_policy()
+    st.stop()
+if page == "terms":
+    render_terms_of_service()
     st.stop()
 
 if not auth_is_configured():
