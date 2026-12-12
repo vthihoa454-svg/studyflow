@@ -93,6 +93,14 @@ def auth_is_configured() -> bool:
     return all(str(auth.get(key, "")).strip() for key in required_keys)
 
 
+def render_privacy_policy() -> None:
+    st.markdown(
+        (APP_DIR / "privacy_policy.md").read_text(encoding="utf-8"),
+        unsafe_allow_html=False,
+    )
+    st.markdown("[← Quay lại StudyFlow](https://studyflow-ylzkhxuubzwjxtcnmebzui.streamlit.app/)")
+
+
 def render_login_page(configured: bool) -> None:
     st.markdown(
         """
@@ -217,6 +225,10 @@ def render_login_page(configured: bool) -> None:
             "Không gửi client secret qua chat hoặc lưu vào GitHub."
         )
 
+
+if st.query_params.get("page") == "privacy":
+    render_privacy_policy()
+    st.stop()
 
 if not auth_is_configured():
     render_login_page(configured=False)
